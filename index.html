@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BI Dashboard Builder</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.0/dist/chart.min.js"></script>
+    <!-- Load Chart.js Adapter for date/time scales -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <style>
+        /* Custom styles for the BI look and feel */
+        :root {
+            --primary-color: #3b82f6; /* Blue-500 */
+            --background-dark: #1f2937; /* Gray-800 */
+            --surface-dark: #374151; /* Gray-700 */
+            --text-light: #f3f4f6; /* Gray-100 */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-dark);
+        }
+        .sidebar {
+            background-color: var(--surface-dark);
+            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.2);
+            transition: width 0.3s ease;
+        }
+        .dashboard-header {
+            background-color: #111827; /* Gray-900 */
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .visual-card {
+            background-color: var(--surface-dark);
+            min-height: 100px; /* Reduced min-height for cards */
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            border: 1px solid #4b5563; /* Gray-600 */
+        }
+        .chart-container {
+            position: relative;
+            height: 100%;
+            width: 100%;
+            padding: 1rem;
+        }
+        /* Mobile menu toggle visibility */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                height: 100%;
+                z-index: 20;
+                transform: translateX(-100%);
+                width: 75vw;
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            .menu-backdrop {
+                display: none;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0, 0, 0, 0.5);
+                z-index: 10;
+            }
+            .sidebar.open + .menu-backdrop {
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-100 antialiased h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="dashboard-header h-14 flex items-center justify-between px-4 z-10 sticky top-0">
+        <div class="flex items-center space-x-4">
+            <button id="menu-toggle" class="md:hidden text-white focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            </button>
+            <h1 class="text-xl font-bold text-primary-color">BI Dashboard Builder</h1>
+        </div>
+        <!-- User ID display removed, this space is now empty -->
+    </header>
+
+    <!-- Main Content Area -->
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- Sidebar (Control Panel) -->
+        <aside id="sidebar" class="sidebar w-64 p-4 flex-shrink-0 overflow-y-auto hidden md:block z-20">
+            <h2 class="text-lg font-semibold mb-4 border-b border-gray-600 pb-2">Create Visual</h2>
+
+            <div id="message-box" class="hidden p-3 mb-4 rounded-lg text-sm transition-opacity duration-300" role="alert"></div>
+
+            <form id="chart-form" class="space-y-4">
+                <!-- Data Fields for X-Axis -->
+                <div>
+                    <label for="x-field" class="block text-sm font-medium mb-1">X-Axis (Category/Time)</label>
+                    <select id="x-field" class="w-full p-2 rounded-md bg-gray-600 border border-gray-500 focus:ring-primary-color focus:border-primary-color text-sm"></select>
+                </div>
+
+                <!-- Metric for Y-Axis -->
+                <div>
+                    <label for="y-field" class="block text-sm font-medium mb-1">Y-Axis (Value/Metric)</label>
+                    <select id="y-field" class="w-full p-2 rounded-md bg-gray-600 border border-gray-500 focus:ring-primary-color focus:border-primary-color text-sm"></select>
+                </div>
+
+                <!-- Chart Type -->
+                <div>
+                    <label for="chart-type" class="block text-sm font-medium mb-1">Visual Type</label>
+                    <select id="chart-type" class="w-full p-2 rounded-md bg-gray-600 border border-gray-500 focus:ring-primary-color focus:border-primary-color text-sm">
+                        <option value="bar">Bar Chart</option>
+                        <option value="line">Line Chart</option>
+                        <option value="pie">Pie Chart / Doughnut</option>
+                        <option value="polarArea">Polar Area Chart</option>
+                        <option>Doughnut Chart</option>
+                    </select>
+                </div>
+
+                <!-- Title Input -->
+                <div>
+                    <label for="chart-title" class="block text-sm font-medium mb-1">Chart Title</label>
+                    <input type="text" id="chart-title" class="w-full p-2 rounded-md bg-gray-600 border border-gray-500 focus:ring-primary-color focus:border-primary-color text-sm" placeholder="e.g., Sales by Region">
+                </div>
+
+                <!-- UPDATED BUTTON STYLE -->
+                <button type="submit" class="w-full py-2 px-4 bg-primary-color hover:bg-blue-600 rounded-lg font-semibold text-white transition duration-150 shadow-xl border-b-4 border-blue-800 active:border-b-2 active:translate-y-px transform hover:scale-[1.01]">
+                    Add Visual to Dashboard
+                </button>
+                <!-- END UPDATED BUTTON STYLE -->
+            </form>
+
+            <button onclick="clearDashboard()" class="w-full py-2 mt-4 text-sm border border-gray-500 text-gray-300 hover:bg-gray-600 rounded-md transition duration-150">
+                Clear Dashboard
+            </button>
+            
+            <!-- Button to toggle data table view -->
+            <button onclick="toggleRawDataView()" class="w-full py-2 mt-2 text-sm bg-gray-600 hover:bg-gray-500 rounded-md font-semibold text-white transition duration-150">
+                <span id="data-toggle-text">View Raw Data (Table)</span>
+            </button>
+        </aside>
+        <div class="menu-backdrop" id="menu-backdrop"></div>
+
+
+        <!-- Dashboard Area -->
+        <main class="flex-1 p-4 overflow-y-auto">
+            <h2 class="text-xl font-semibold mb-4 text-gray-200">Dashboard Canvas</h2>
+            
+            <!-- NEW KPI Card Grid -->
+            <div id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <!-- KPI Cards injected here by JS -->
+            </div>
+            <!-- END NEW KPI Card Grid -->
+
+            <div id="dashboard-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <!-- Charts will be injected here -->
+            </div>
+
+            <div id="empty-state" class="mt-12 text-center p-12 bg-gray-700/50 rounded-xl border-2 border-dashed border-gray-500">
+                <p class="text-gray-400 text-lg">Your dashboard is empty. Use the sidebar to create and add new visualisations.</p>
+                <p class="text-gray-500 text-sm mt-2">Start by selecting a category (X-Axis) and a metric (Y-Axis).</p>
+            </div>
+
+            <!-- Data Table Container -->
+            <div id="data-table-container" class="mt-8 hidden">
+                <h3 class="text-lg font-semibold mb-4 text-gray-200 border-b border-gray-700 pb-2">Source Data: Mock Sales Transactions</h3>
+                <!-- Table content injected here by JS -->
+            </div>
+        </main>
+
+    </div>
+
+    <script>
+        // --- Mock Data Set ---
+        const mockData = [
+            { date: '2023-01-15', region: 'North', sales: 12000, profit: 4000, category: 'Electronics', units: 120 },
+            { date: '2023-01-15', region: 'South', sales: 15000, profit: 6000, category: 'Clothing', units: 250 },
+            { date: '2023-02-20', region: 'North', sales: 18000, profit: 8000, category: 'Clothing', units: 300 },
+            { date: '2023-02-20', region: 'East', sales: 11000, profit: 3500, category: 'Home Goods', units: 90 },
+            { date: '2023-03-05', region: 'West', sales: 22000, profit: 10000, category: 'Electronics', units: 150 },
+            { date: '2023-03-05', region: 'East', sales: 14000, profit: 5500, category: 'Clothing', units: 220 },
+            { date: '2023-04-10', region: 'North', sales: 16000, profit: 7500, category: 'Home Goods', units: 110 },
+            { date: '2023-04-10', region: 'South', sales: 19000, profit: 9000, category: 'Electronics', units: 180 },
+            { date: '2023-05-25', region: 'West', sales: 25000, profit: 12000, category: 'Clothing', units: 350 },
+            { date: '2023-05-25', region: 'East', sales: 17000, profit: 6500, category: 'Electronics', units: 140 },
+            { date: '2023-06-01', region: 'North', sales: 13000, profit: 4500, category: 'Clothing', units: 200 },
+            { date: '2023-06-01', region: 'South', sales: 21000, profit: 10500, category: 'Home Goods', units: 130 },
+            // Adding more data points for variety
+            { date: '2023-07-12', region: 'West', sales: 28000, profit: 14000, category: 'Electronics', units: 200 },
+            { date: '2023-08-18', region: 'North', sales: 15500, profit: 6800, category: 'Electronics', units: 150 },
+            { date: '2023-09-03', region: 'South', sales: 16500, profit: 7200, category: 'Clothing', units: 280 },
+            { date: '2023-10-21', region: 'East', sales: 19500, profit: 8500, category: 'Home Goods', units: 100 },
+            { date: '2023-11-09', region: 'West', sales: 30000, profit: 15000, category: 'Electronics', units: 220 },
+            { date: '2023-12-14', region: 'North', sales: 20000, profit: 9500, category: 'Clothing', units: 320 },
+        ];
+
+        // --- Configuration ---
+        const CHART_COLORS = [
+            'rgb(59, 130, 246)', // Blue-500
+            'rgb(16, 185, 129)', // Emerald-500
+            'rgb(249, 115, 22)', // Orange-500
+            'rgb(236, 72, 153)', // Pink-500
+            'rgb(147, 51, 234)', // Violet-500
+            'rgb(245, 158, 11)',  // Amber-500
+        ];
+
+        let chartCount = 0;
+        const charts = {}; // Store Chart.js instances
+
+        // Define which fields can be used for X (Category/Group) and Y (Metric/Value)
+        const fieldOptions = {
+            x: [
+                { id: 'date', name: 'Date (Monthly)', type: 'date' },
+                { id: 'region', name: 'Region', type: 'category' },
+                { id: 'category', name: 'Product Category', type: 'category' }
+            ],
+            y: [
+                { id: 'sales', name: 'Total Sales', type: 'currency' },
+                { id: 'profit', name: 'Total Profit', type: 'currency' },
+                { id: 'units', name: 'Units Sold', type: 'number' }
+            ]
+        };
+
+        // --- Utility Functions ---
+
+        /**
+         * Shows a temporary message in the sidebar message box.
+         * @param {string} message - The message content.
+         * @param {string} type - 'success', 'error', or 'info'.
+         */
+        function showMessage(message, type = 'info') {
+            const box = document.getElementById('message-box');
+            let bgColor, textColor;
+
+            switch (type) {
+                case 'success':
+                    bgColor = 'bg-emerald-800';
+                    textColor = 'text-emerald-100';
+                    break;
+                case 'error':
+                    bgColor = 'bg-red-800';
+                    textColor = 'text-red-100';
+                    break;
+                case 'info':
+                default:
+                    bgColor = 'bg-blue-800';
+                    textColor = 'text-blue-100';
+                    break;
+            }
+
+            box.className = `p-3 mb-4 rounded-lg text-sm transition-opacity duration-300 ${bgColor} ${textColor}`;
+            box.textContent = message;
+            box.style.display = 'block';
+
+            setTimeout(() => {
+                box.style.display = 'none';
+            }, 5000);
+        }
+
+        /**
+         * Aggregates mock data based on a grouping field and a value field.
+         * @param {string} xField - The field to group by (e.g., 'region', 'date').
+         * @param {string} yField - The field to sum (e.g., 'sales', 'profit').
+         * @returns {{ labels: string[], data: number[], isDate: boolean }} The processed data.
+         */
+        function processData(xField, yField) {
+            const aggregation = {};
+            const isDate = xField === 'date';
+
+            mockData.forEach(item => {
+                let key = item[xField];
+                let value = item[yField];
+
+                // For date aggregation, just use the date field as is (Chart.js handles formatting)
+                if (isDate) {
+                    // Sorts by date for better visualization (though Chart.js handles time series well)
+                    key = new Date(key).getTime();
+                }
+
+                if (!aggregation[key]) {
+                    aggregation[key] = 0;
+                }
+                aggregation[key] += value;
+            });
+
+            let labels = Object.keys(aggregation);
+            let data = Object.values(aggregation);
+
+            // If it's date data, sort by the timestamp key
+            if (isDate) {
+                const sortedKeys = Object.keys(aggregation).sort((a, b) => parseInt(a) - parseInt(b));
+                labels = sortedKeys.map(key => parseInt(key)); // Use timestamp labels for Chart.js
+                data = sortedKeys.map(key => aggregation[key]);
+            }
+
+            return { labels, data, isDate };
+        }
+
+        /**
+         * Generates the chart using Chart.js based on form selections.
+         * @param {Event} e - The form submission event.
+         */
+        function renderChart(e) {
+            e.preventDefault();
+
+            // Hide the data table when a new chart is rendered
+            document.getElementById('data-table-container').classList.add('hidden');
+            document.getElementById('data-toggle-text').textContent = 'View Raw Data (Table)';
+
+
+            const xFieldId = document.getElementById('x-field').value;
+            const yFieldId = document.getElementById('y-field').value;
+            const chartType = document.getElementById('chart-type').value;
+            let chartTitle = document.getElementById('chart-title').value.trim();
+
+            if (!chartTitle) {
+                chartTitle = `${fieldOptions.y.find(f => f.id === yFieldId).name} by ${fieldOptions.x.find(f => f.id === xFieldId).name}`;
+            }
+
+            const { labels, data, isDate } = processData(xFieldId, yFieldId);
+
+            if (data.length === 0) {
+                showMessage('Cannot generate chart: No data found for selected fields.', 'error');
+                return;
+            }
+
+            chartCount++;
+            const canvasId = `chart-canvas-${chartCount}`;
+            const dashboardGrid = document.getElementById('dashboard-grid');
+            const emptyState = document.getElementById('empty-state');
+            emptyState.style.display = 'none';
+
+            // 1. Create the card container
+            const cardHtml = `
+                <div id="card-${chartCount}" class="visual-card rounded-lg p-4 flex flex-col">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-base font-medium text-gray-200">${chartTitle}</h3>
+                        <button onclick="removeChart('${chartTitle}', 'card-${chartCount}')" class="text-gray-400 hover:text-red-400 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3m4 0h-3"></path></svg>
+                        </button>
+                    </div>
+                    <div class="chart-container flex-1">
+                        <canvas id="${canvasId}"></canvas>
+                    </div>
+                </div>
+            `;
+
+            dashboardGrid.insertAdjacentHTML('beforeend', cardHtml);
+            const ctx = document.getElementById(canvasId).getContext('2d');
+
+            // 2. Configure Chart.js options
+            let config = {
+                type: (chartType === 'Pie Chart' || chartType === 'Doughnut Chart') ? (chartType === 'Pie Chart' ? 'pie' : 'doughnut') : chartType,
+                data: {
+                    labels: isDate ? labels : labels, // Labels are handled by scales or directly
+                    datasets: [{
+                        label: chartTitle,
+                        data: data,
+                        backgroundColor: (chartType === 'pie' || chartType === 'doughnut' || chartType === 'polarArea') ? CHART_COLORS.slice(0, labels.length) : CHART_COLORS[0],
+                        borderColor: (chartType === 'pie' || chartType === 'doughnut' || chartType === 'polarArea') ? 'rgba(0,0,0,0)' : CHART_COLORS[0],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: 'var(--text-light)' }
+                        },
+                        title: {
+                            display: false,
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: 'var(--text-light)' },
+                            title: {
+                                display: true,
+                                text: fieldOptions.y.find(f => f.id === yFieldId).name,
+                                color: 'var(--text-light)'
+                            }
+                        },
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: 'var(--text-light)' },
+                            title: {
+                                display: true,
+                                text: fieldOptions.x.find(f => f.id === xFieldId).name,
+                                color: 'var(--text-light)'
+                            },
+                            // Configure time scale if x-field is 'date'
+                            ...(isDate && {
+                                type: 'time',
+                                time: {
+                                    unit: 'month',
+                                    tooltipFormat: 'MMM yyyy'
+                                },
+                                ticks: {
+                                    source: 'data'
+                                }
+                            })
+                        }
+                    }
+                }
+            };
+
+            // Remove scales for circular charts (Pie, Doughnut, Polar Area)
+            if (chartType === 'pie' || chartType === 'doughnut' || chartType === 'polarArea') {
+                delete config.options.scales;
+                config.data.labels = labels.map(l => isDate ? new Date(l).toLocaleDateString() : l);
+            }
+
+            // 3. Create the Chart.js instance and store it
+            charts[canvasId] = new Chart(ctx, config);
+
+            // 4. Reset form fields
+            document.getElementById('chart-title').value = '';
+            showMessage(`Chart "${chartTitle}" added successfully!`, 'success');
+        }
+
+        /**
+         * Removes a chart card from the dashboard.
+         * @param {string} title - The title of the chart being removed.
+         * @param {string} cardId - The ID of the card element to remove.
+         */
+        function removeChart(title, cardId) {
+            const card = document.getElementById(cardId);
+            const canvasId = card.querySelector('canvas').id;
+
+            if (charts[canvasId]) {
+                charts[canvasId].destroy(); // Destroy Chart.js instance
+                delete charts[canvasId];
+            }
+
+            card.remove(); // Remove the HTML element
+            showMessage(`Chart "${title}" removed.`, 'info');
+
+            // Check if dashboard is empty
+            if (document.getElementById('dashboard-grid').children.length === 0) {
+                document.getElementById('empty-state').style.display = 'block';
+            }
+        }
+
+        /**
+         * Clears all charts from the dashboard.
+         */
+        function clearDashboard() {
+            if (Object.keys(charts).length === 0) return;
+
+            // Destroy all Chart.js instances
+            Object.values(charts).forEach(chart => chart.destroy());
+
+            // Clear the object and the DOM
+            for (const key in charts) { delete charts[key]; }
+
+            document.getElementById('dashboard-grid').innerHTML = '';
+            document.getElementById('empty-state').style.display = 'block';
+            chartCount = 0;
+
+            showMessage('Dashboard cleared successfully.', 'info');
+        }
+        
+        /**
+         * Toggles the visibility of the raw mock data table and generates it if necessary.
+         */
+        function toggleRawDataView() {
+            const container = document.getElementById('data-table-container');
+            const toggleButton = document.getElementById('data-toggle-text');
+
+            if (container.classList.contains('hidden')) {
+                // Show data view
+                container.classList.remove('hidden');
+                toggleButton.textContent = 'Hide Raw Data (Table)';
+                generateDataTable(container);
+            } else {
+                // Hide data view
+                container.classList.add('hidden');
+                toggleButton.textContent = 'View Raw Data (Table)';
+            }
+        }
+
+        /**
+         * Generates and injects the HTML table for mock data.
+         * @param {HTMLElement} container - The container element to inject the table into.
+         */
+        function generateDataTable(container) {
+            if (mockData.length === 0) {
+                // Keep the heading, replace content
+                const headingHtml = container.querySelector('h3').outerHTML;
+                container.innerHTML = headingHtml + '<p class="text-gray-400 mt-4">No mock data available.</p>';
+                return;
+            }
+
+            // Get keys for table headers (assuming all objects have the same keys)
+            const keys = Object.keys(mockData[0]);
+
+            let tableHtml = '<div class="overflow-x-auto rounded-lg border border-gray-600 shadow-xl max-h-[60vh]">';
+            tableHtml += '<table class="min-w-full divide-y divide-gray-600">';
+
+            // Table Header
+            tableHtml += '<thead class="bg-gray-600 sticky top-0 z-10">';
+            keys.forEach(key => {
+                const header = key.charAt(0).toUpperCase() + key.slice(1);
+                tableHtml += `<th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-200 uppercase tracking-wider">${header}</th>`;
+            });
+            tableHtml += '</tr>';
+            tableHtml += '</thead>';
+
+            // Table Body
+            tableHtml += '<tbody class="divide-y divide-700">';
+            mockData.forEach(item => {
+                tableHtml += '<tr class="hover:bg-gray-600 transition duration-100 odd:bg-gray-700/50 even:bg-gray-700/30">';
+                keys.forEach(key => {
+                    let value = item[key];
+                    if (key === 'sales' || key === 'profit') {
+                        // Format currency for better readability (using GBP)
+                        value = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', minimumFractionDigits: 0 }).format(value);
+                    }
+                    tableHtml += `<td class="px-4 py-3 whitespace-nowrap text-sm text-gray-300">${value}</td>`;
+                });
+                tableHtml += '</tr>';
+            });
+            tableHtml += '</tbody>';
+
+            tableHtml += '</table></div>';
+
+            // Inject the table content (keeping the existing heading)
+            const headingHtml = container.querySelector('h3').outerHTML;
+            container.innerHTML = headingHtml + tableHtml;
+        }
+
+        /**
+         * Calculates and displays key performance indicators (KPIs).
+         */
+        function renderKPIs() {
+            const totalSales = mockData.reduce((sum, item) => sum + item.sales, 0);
+            const totalProfit = mockData.reduce((sum, item) => sum + item.profit, 0);
+            const totalUnits = mockData.reduce((sum, item) => sum + item.units, 0);
+
+            // Helper to format currency (GBP)
+            const formatCurrency = (value) => new Intl.NumberFormat('en-GB', { 
+                style: 'currency', 
+                currency: 'GBP', 
+                minimumFractionDigits: 0 
+            }).format(value);
+
+            const kpiData = [
+                { title: "Total Sales", value: formatCurrency(totalSales), icon: '<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8v8m0-8h.01M12 18H5a2 2 0 01-2-2V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-7z"></path></svg>' },
+                { title: "Total Profit", value: formatCurrency(totalProfit), icon: '<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>' },
+                { title: "Total Units Sold", value: new Intl.NumberFormat().format(totalUnits), icon: '<svg class="w-6 h-6 text-primary-color" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10m0-10l-8-4"></path></svg>' }
+            ];
+
+            const kpiGrid = document.getElementById('kpi-grid');
+            kpiGrid.innerHTML = kpiData.map(kpi => `
+                <div class="visual-card p-4 rounded-lg flex items-center space-x-4">
+                    <div class="p-3 rounded-full bg-gray-600">${kpi.icon}</div>
+                    <div>
+                        <p class="text-sm font-medium text-gray-400">${kpi.title}</p>
+                        <p class="text-2xl font-bold text-gray-100">${kpi.value}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // --- Initialisation and Event Listeners ---
+        window.onload = function() {
+            const xSelect = document.getElementById('x-field');
+            const ySelect = document.getElementById('y-field');
+            const chartForm = document.getElementById('chart-form');
+            const menuToggle = document.getElementById('menu-toggle');
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('menu-backdrop');
+
+            // Populate initial select options
+            fieldOptions.x.forEach(field => {
+                xSelect.innerHTML += `<option value="${field.id}">${field.name}</option>`;
+            });
+            fieldOptions.y.forEach(field => {
+                ySelect.innerHTML += `<option value="${field.id}">${field.name}</option>`;
+            });
+
+            // Set up form submission handler
+            chartForm.addEventListener('submit', renderChart);
+
+            // Render KPIs immediately
+            renderKPIs();
+
+            // Mobile menu toggle
+            menuToggle.addEventListener('click', () => {
+                sidebar.classList.toggle('open');
+                backdrop.style.display = sidebar.classList.contains('open') ? 'block' : 'none';
+            });
+
+            // Close sidebar when clicking backdrop
+            backdrop.addEventListener('click', () => {
+                sidebar.classList.remove('open');
+                backdrop.style.display = 'none';
+            });
+        };
+    </script>
+</body>
+</html>
